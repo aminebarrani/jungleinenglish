@@ -1,0 +1,82 @@
+pipeline {
+    agent any
+
+    stages {
+        stage('Checkout') {
+            steps {
+                echo 'Checking out source code from GitHub...'
+                git branch: 'aminedevops', 
+                    credentialsId: 'github-access-token', 
+                    url: 'https://github.com/nacef20/Esprit-PI4-4SAE-6-2025-2026-JungleInEnglish-Backend.git'
+            }
+        }
+
+        stage('Debug Info') {
+            steps {
+                echo 'Printing Workspace and Environment Info...'
+                sh 'ls -la'
+                sh 'env'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                dir('Service/eventmodule') {
+                    sh 'chmod +x mvnw'
+                    sh './mvnw clean compile'
+                }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                dir('Service/eventmodule') {
+                    sh './mvnw test'
+                }
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                dir('Service/eventmodule') {
+                    withSonarQubeEnv('SonarQube') {
+                        sh './mvnw sonar:sonar'
+                    }
+                }
+            }
+        }
+        stage('Package') {
+            steps {
+                dir('Service/eventmodule') {
+                    sh './mvnw package -DskipTests'
+                }
+            }
+        }
+
+        stage('Docker Build & Push') {
+            steps {
+                dir('Service/eventmodule') {
+                    withCredentials([usernamePassword(credentialsId: 'docker-hub-creds', passwordVariable: 'DOCKER_PASS', usernameVariable: 'DOCKER_USER')]) {
+                        echo 'Logging into Docker Hub...'
+                        sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
+                        
+                        echo 'Building Docker image...'
+                        sh 'docker build -t aminbrrn/eventmodule:latest .'
+                        
+                        echo 'Pushing Docker image...'
+                        sh 'docker push aminbrrn/eventmodule:latest'
+                    }
+                }
+            }
+        }
+
+
+    }
+
+    post {
+        always {
+            junit 'Service/eventmodule/target/surefire-reports/*.xml'
+            archiveArtifacts artifacts: 'Service/eventmodule/target/*.jar', fingerprint: true
+        }
+    }
+}
