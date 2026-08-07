@@ -121,6 +121,8 @@ JungleInEnglish/
 * Docker
 * Git
 * GitHub
+* sonarqube
+* grafana
 
 ---
 
